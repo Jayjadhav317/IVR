@@ -1,0 +1,187 @@
+3000	
+3000	================================
+3000	ESP32 SIM800L CUSTOM VOICE IVR
+3000	================================
+3000	Audio PWM initialized.
+3000	
+3000	ESP32 >> AT
+3500	
+3500	ESP32 >> ATE0
+4000	
+4000	ESP32 >> AT+CLIP=1
+4500	
+4500	ESP32 >> AT+DDET=1
+5000	
+5000	ESP32 >> AT+CCWA=1,1
+5500	
+5500	ESP32 >> ATS0=0
+6500	
+6500	IVR SYSTEM READY
+6500	1 = SUPPORT
+6500	2 = SALES
+6500	3 = TEAM 
+6500	0 or 4-9 = FALLBACK 
+6500	
+6500	OK
+6500	
+6500	OK
+6500	
+6500	OK
+6500	
+6500	OK
+6500	
+6500	OK
+6500	
+6500	OK
+11522	
+11528	RING
+11528	
+11528	INCOMING CALL DETECTED
+11528	
+11528	Answering incoming call...
+11528	
+11528	ESP32 >> ATA
+11528	
+11528	Checking GSM call status...
+11528	
+11528	ESP32 >> AT+CLCC
+11530	
+11570	+CLIP: "+919999900001",145,"",0,"",0
+11570	
+11570	Caller ID received.
+12030	
+12034	OK
+12034	
+12034	========== CALL STATUS ==========
+12034	Total calls: 0
+12034	Active calls: 0
+12034	Held calls: 0
+12034	Multiparty calls: 0
+12034	=================================
+12036	
+12079	+CLCC: 1,1,0,0,0,"+919999900001",145,""
+12079	Customer call ID saved: 1
+12079	Call ID: 1
+12079	Direction: 1
+12079	Call state: 0
+12079	Multiparty: 0
+12081	
+12085	OK
+13528	
+13528	Checking GSM call status...
+13528	
+13528	ESP32 >> AT+CLCC
+13550	
+13592	+CLCC: 1,1,0,0,0,"+919999900001",145,""
+13592	Call ID: 1
+13592	Direction: 1
+13592	Call state: 0
+13592	Multiparty: 0
+13594	
+13599	OK
+13599	
+13599	========== CALL STATUS ==========
+13599	Total calls: 1
+13599	Active calls: 1
+13599	Held calls: 0
+13599	Multiparty calls: 0
+13599	=================================
+13599	
+13599	CUSTOMER CALL ANSWERED.
+13599	
+13599	================================
+13599	PLAYING CUSTOM IVR VOICE
+13599	================================
+15528	
+15528	Checking GSM call status...
+15528	
+15528	ESP32 >> AT+CLCC
+15550	
+15592	+CLCC: 1,1,0,0,0,"+919999900001",145,""
+15592	Call ID: 1
+15592	Direction: 1
+15592	Call state: 0
+15592	Multiparty: 0
+15594	
+15599	OK
+15599	
+15599	========== CALL STATUS ==========
+15599	Total calls: 1
+15599	Active calls: 1
+15599	Held calls: 0
+15599	Multiparty calls: 0
+15599	=================================
+17528	
+17528	Checking GSM call status...
+17528	
+17528	ESP32 >> AT+CLCC
+17550	
+17592	+CLCC: 1,1,0,0,0,"+919999900001",145,""
+17592	Call ID: 1
+17592	Direction: 1
+17592	Call state: 0
+17592	Multiparty: 0
+17594	
+17599	OK
+17599	
+17599	========== CALL STATUS ==========
+17599	Total calls: 1
+17599	Active calls: 1
+17599	Held calls: 0
+17599	Multiparty calls: 0
+17599	=================================
+19528	
+19528	Checking GSM call status...
+19528	
+19528	ESP32 >> AT+CLCC
+19550	
+19592	+CLCC: 1,1,0,0,0,"+919999900001",145,""
+19592	Call ID: 1
+19592	Direction: 1
+19592	Call state: 0
+19592	Multiparty: 0
+19594	
+19599	OK
+19599	
+19599	========== CALL STATUS ==========
+19599	Total calls: 1
+19599	Active calls: 1
+19599	Held calls: 0
+19599	Multiparty calls: 0
+19599	=================================
+21522	
+21528	NO CA
+21528	Checking GSM call status...
+21528	
+21528	ESP32 >> AT+CLCC
+21534	RRIER
+21534	
+21534	NO CARRIER RECEIVED.
+21550	
+21554	OK
+21554	
+21554	========== CALL STATUS ==========
+21554	Total calls: 0
+21554	Active calls: 0
+21554	Held calls: 0
+21554	Multiparty calls: 0
+21554	=================================
+21554	
+21554	Checking GSM call status...
+21554	
+21554	ESP32 >> AT+CLCC
+21576	
+21580	OK
+21580	
+21580	========== CALL STATUS ==========
+21580	Total calls: 0
+21580	Active calls: 0
+21580	Held calls: 0
+21580	Multiparty calls: 0
+21580	=================================
+21580	
+21580	NO CALLS REMAINING.
+21580	
+21580	================================
+21580	IVR READY FOR NEXT CUSTOMER
+21580	================================

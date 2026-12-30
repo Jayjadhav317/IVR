@@ -13,7 +13,9 @@ import mongoose from 'mongoose';
 const uri = process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017/ivr_management_test';
 const dir = await mkdtemp(path.join(os.tmpdir(), 'ivr-test-'));
 process.env.RECORDINGS_DIR = dir;
-process.env.CORS_ORIGIN = 'http://localhost:5174';
+process.env.CORS_ORIGIN = 'https://site.example/, http://localhost:5174'; // trailing slash on purpose
+process.env.DEVICE_API_KEY = 'test-device-key';
+process.env.ADMIN_PASSWORD = ''; // set here so that .env cannot supply it
 process.env.IVR_TIMEZONE = 'Asia/Kolkata';
 
 const { app } = await import('../server.js');
@@ -44,9 +46,9 @@ before(async () => {
 
   await writeFile(path.join(dir, 'call.wav'), audio);
   // 20:00 UTC is already the next day in India.
-  recordedCall = await saveCall({
+  ({ call: recordedCall } = await saveCall({
     callerNumber: '+910000000001', startedAt: '2026-01-10T20:00:00Z', status: 'Answered', duration: 90,
-  });
+  }));
   recording = await attachRecording(recordedCall._id, {
     fileName: 'caller one.wav', filePath: 'call.wav', mimeType: 'audio/wav', duration: 90,
     recordingDate: '2026-01-10T20:00:00Z',
@@ -194,9 +196,101 @@ test('ingest service rejects bad data', async () => {
   await assert.rejects(attachRecording(recordedCall._id, file), /duplicate key/);
 });
 
+test('the device can save a call once, and only with its key', async () => {
+  const call = {
+    id: 'aaaaaaaaaaaaaaaaaaaaaaaa', callerNumber: 'Unknown', startedAt: '2026-01-05T06:00:00Z',
+    status: 'Missed', duration: 12,
+  };
+  const post = (body, key = 'test-device-key') => get('/calls', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(key && { 'X-Device-Key': key }) },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+  const before = (await json('/calls')).pagination.total;
+
+  assert.equal((await post(call, null)).status, 401);
+  assert.equal((await post(call, 'wrong')).status, 401);
+  for (const bad of [
+    '{', {}, [], { ...call, id: 'x' }, { ...call, id: { $ne: 1 } }, { ...call, callerNumber: { $gt: '' } },
+    { ...call, status: 'Busy' }, { ...call, duration: -5 }, { ...call, startedAt: 'yesterday' },
+  ]) {
+    assert.equal((await post(bad)).status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await json('/calls')).pagination.total, before);
+
+  const first = await post(call);
+  assert.equal(first.status, 201);
+  assert.equal((await first.json()).data.callTime, '11:30:00');
+  assert.equal((await post(call)).status, 200);
+  assert.equal((await json('/calls')).pagination.total, before + 1);
+
+  const { startedAt, ...noClock } = { ...call, id: 'cccccccccccccccccccccccc' };
+  for (const startedSecondsAgo of [-1, '60', null, 1e9]) {
+    assert.equal((await post({ ...noClock, startedSecondsAgo })).status, 400);
+  }
+  const ago = await post({ ...noClock, startedSecondsAgo: 86400 });
+  assert.equal(ago.status, 201);
+  const saved = (await ago.json()).data;
+  const expected = Date.now() - 86400_000;
+  const actual = Date.parse(`${saved.callDate}T${saved.callTime}+05:30`);
+  assert.ok(Math.abs(actual - expected) < 5000);
+
+  delete process.env.DEVICE_API_KEY;
+  assert.equal((await post(call, '')).status, 503);
+  process.env.DEVICE_API_KEY = 'test-device-key';
+});
+
+test('settings need the admin password, and a saved key replaces the old one', async () => {
+  const password = 'pässword-1234';
+  const call = (url, { method = 'GET', body, admin = password } = {}) => get(url, {
+    method,
+    headers: { 'Content-Type': 'application/json', 'X-Admin-Password': encodeURIComponent(admin) },
+    body: body && JSON.stringify(body),
+  });
+  const save = (key, admin) => call('/settings/device-key', { method: 'PUT', body: { key }, admin });
+  const saveCallWith = async (key) => (await get('/calls', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Device-Key': key },
+    body: JSON.stringify({
+      id: 'bbbbbbbbbbbbbbbbbbbbbbbb', callerNumber: '1234', startedAt: '2026-01-05T06:00:00Z', status: 'Missed',
+    }),
+  })).status;
+  const key = 'k'.repeat(28) + 'WXYZ';
+
+  assert.equal((await call('/settings')).status, 503); // no password configured
+  process.env.ADMIN_PASSWORD = 'short';
+  assert.equal((await call('/settings', { admin: 'short' })).status, 503);
+  process.env.ADMIN_PASSWORD = password;
+
+  assert.equal((await call('/settings', { admin: 'wrong' })).status, 401);
+  assert.equal((await save(key, 'wrong')).status, 401);
+  assert.equal((await get('/settings')).status, 401);
+  for (const bad of ['short', `${key} `, { $ne: 1 }, undefined]) {
+    assert.equal((await save(bad)).status, 400);
+  }
+  const initial = (await (await call('/settings')).json()).data;
+  assert.equal(initial.deviceKey.source, 'server');
+  assert.equal(await saveCallWith('test-device-key'), 201);
+
+  const res = await save(key);
+  assert.equal(res.status, 200);
+  const text = await res.text();
+  const { data } = JSON.parse(text);
+  assert.equal(data.deviceKey.source, 'website');
+  assert.equal(data.deviceKey.hint, 'WXYZ');
+  assert.ok(data.lastCallSavedAt);
+  assert.ok(!text.includes(key) && !text.includes('keyHash'));
+  assert.equal(await saveCallWith('test-device-key'), 401);
+  assert.equal(await saveCallWith(key), 200);
+  assert.equal((await save('n'.repeat(40))).status, 200);
+  assert.equal(await saveCallWith(key), 401);
+});
+
 test('only the configured origin is allowed by CORS', async () => {
   const allowed = await get('/dashboard/stats', { headers: { Origin: 'http://localhost:5174' } });
   assert.equal(allowed.headers.get('access-control-allow-origin'), 'http://localhost:5174');
+  const slash = await get('/dashboard/stats', { headers: { Origin: 'https://site.example' } });
+  assert.equal(slash.headers.get('access-control-allow-origin'), 'https://site.example');
   const other = await get('/dashboard/stats', { headers: { Origin: 'http://evil.example' } });
   assert.equal(other.headers.get('access-control-allow-origin'), null);
 });

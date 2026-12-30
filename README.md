@@ -1,8 +1,8 @@
 # IVR Management
 
-A small MERN website for an ESP32-C3 + SIM800L IVR, with three pages: Dashboard, Call Logs and Call Recordings.
+A small MERN website for an ESP32-C3 + SIM800L IVR, with four pages: Dashboard, Call Logs, Call Recordings and Settings.
 
-**Current status:** the website and API work, but the IVR hardware is not connected to them. The pages stay empty until calls are saved to the database. See [Hardware integration](#hardware-integration).
+**Current status:** the updated IVR sketch sends each finished call over the SIM800L's mobile data. This has been tested with a simulated SIM800L, not yet with the real one. Call recording is not available, because the hardware does not record. See [Hardware integration](#hardware-integration).
 
 ## Requirements
 
@@ -32,8 +32,13 @@ Skip the `cp` commands if the `.env` files already exist. They are ignored by Gi
 | | `CORS_ORIGIN` | Frontend address allowed to call the API |
 | | `IVR_TIMEZONE` | Time zone used for call dates and times |
 | | `RECORDINGS_DIR` | Optional folder for audio files (default `backend/uploads/recordings`) |
+| | `ADMIN_PASSWORD` | Password for the Settings page, at least 12 characters |
+| | `DEVICE_API_KEY` | Optional device key, used until one is saved on the Settings page |
 | `frontend/.env` | `VITE_API_URL` | Address of the API |
 | | `VITE_IVR_TIMEZONE` | Same value as `IVR_TIMEZONE` |
+| `device-bridge/.env` | `API_URL` | Address of the API that receives the calls |
+| | `DEVICE_API_KEY` | The device key set on the Settings page or in the backend |
+| | `SERIAL_PORT` | Optional; the device is normally found automatically |
 
 ## Run
 
@@ -51,15 +56,16 @@ Open <http://localhost:5174>.
 
 `npm run build` in `frontend` creates a production build in `frontend/dist`. In `backend`, use `npm start` for production.
 
-> **There is no login.** Anyone who can reach the API can read phone numbers and listen to recordings. It therefore listens only on this computer by default. Add authentication and HTTPS before putting it on a network you do not fully trust.
+> **Only the Settings page has a password.** Anyone who can reach the API can read phone numbers and listen to recordings. It therefore listens only on this computer by default. Add authentication and HTTPS before putting it on a network you do not fully trust.
 
 ## Test
 
 ```bash
 cd backend && npm test
+cd device-bridge && npm test
 ```
 
-The tests use a separate database, `ivr_management_test`, which is **erased** on every run, and a temporary recordings folder. Set `TEST_MONGODB_URI` to use another server; the database name must end in `_test`.
+The backend tests use a separate database, `ivr_management_test`, which is **erased** on every run, and a temporary recordings folder. Set `TEST_MONGODB_URI` to use another server; the database name must end in `_test`.
 
 ## Structure
 
@@ -70,17 +76,18 @@ The tests use a separate database, `ivr_management_test`, which is **erased** on
 │   ├── middleware/    Id validation, database check, error handling
 │   ├── models/        CallLog and Recording
 │   ├── routes/        API routes
-│   ├── services/      callIngestService.js, for the future hardware integration
+│   ├── services/      callIngestService.js, for the device data
 │   ├── tests/         API tests
 │   ├── uploads/       Recording files (not in Git)
 │   ├── utils/         Query validation and file paths
 │   └── server.js
+├── device-bridge/     Reads the IVR over USB and sends calls to the API
 └── frontend/
     └── src/
         ├── assets/      Icons and images
         ├── components/  Reusable components
         ├── hooks/       useApi: loading, error and retry state
-        ├── pages/       Dashboard, CallLogs, CallRecordings
+        ├── pages/       Dashboard, CallLogs, CallRecordings, Settings
         ├── services/    API addresses and requests
         ├── styles/
         └── utils/       Date, time and duration formatting
@@ -88,14 +95,17 @@ The tests use a separate database, `ivr_management_test`, which is **erased** on
 
 ## API
 
-All routes are read-only. Errors are returned as `{ "error": "message" }`.
+The settings routes need the `X-Admin-Password` header (URI-encoded). All other `GET` routes are open. Errors are returned as `{ "error": "message" }`.
 
 | Route | Returns |
 | --- | --- |
 | `GET /api/dashboard/stats` | Totals for calls, answered, missed and recordings |
 | `GET /api/dashboard/recent-calls` | Latest calls (`limit`, default 5) |
 | `GET /api/calls` | Call list |
+| `POST /api/calls` | Saves a finished call; needs the `X-Device-Key` header |
 | `GET /api/calls/:id` | One call |
+| `GET /api/settings` | Device key status (never the key) and when the last call was saved |
+| `PUT /api/settings/device-key` | Replaces the device key |
 | `GET /api/calls/:id/recording` | Details of the call's recording |
 | `GET /api/recordings` | Recording list (`search`, `page`, `limit`) |
 | `GET /api/recordings/:id` | Details of one recording |
@@ -113,38 +123,51 @@ Parameters for `GET /api/calls`:
 
 ## Hardware integration
 
-### What the current firmware does
+### Sending calls over the SIM800L
 
-This comes from reading `sketch_dec24a.ino`. The sketch was not changed, and nothing was tested on the hardware.
+The sketch is kept outside this repository, because its `secrets.h` holds the device key. After each call it opens a mobile data connection and sends the call to `POST /api/calls`. The ESP32 does the encryption, because the SIM800L's own HTTPS is too old for modern servers.
 
-- It answers every incoming call, plays the greeting, reads the pressed key, dials the department and joins the calls in a conference.
-- It keeps no call history. The call state is cleared after each call.
-- It has no Wi-Fi, GPRS or HTTP code, so it sends nothing to any server.
-- It has no clock, so it does not know the date or time of a call.
-- It does not store the caller's number. The number only appears in the `+CLIP:` line that is copied to the USB serial port (115200 baud).
-- It does not record calls. `audio_data.h` is the greeting that callers hear, not a recording.
+1. In `secrets.h`, set `SIM_APN` for your SIM card, and `API_HOST` and `DEVICE_API_KEY`.
+2. Upload the sketch, open the Serial Monitor and look for `CALL LOG:` messages.
 
-### What call logs need
+Good to know:
 
-For each finished call, something must provide the caller's number, start time, status and duration in seconds, and save them with `saveCall()` in `backend/services/callIngestService.js`.
+- The SIM card needs 2G coverage and an active data pack.
+- Calls are sent only while the line is free, about 5 seconds after a call. An incoming call interrupts the sending, and the unsent call is sent later. While data is moving, the network may not deliver an incoming call.
+- Unsent calls (up to 30) are kept in memory and are lost if the power goes off.
+- The device has no clock, so it sends `startedSecondsAgo` and the backend works out the time.
+- The server's certificate is checked against `root_certificates.h`. If you move to another host, its certificate authority must be in that file.
 
-There are two ways to do this:
+### Alternative: sending calls over USB
 
-1. **Read the USB serial port (no firmware change).** Connect the ESP32 to an always-on computer running a small program that reads the serial messages, adds the computer's time and saves each call. Useful messages are:
+Use this if mobile data is not available. Do not use both ways at once, or every call is saved twice. The ESP32 stays connected by USB to a computer that is always on. `device-bridge` reads what the sketch prints, adds the computer's time and sends each finished call to `POST /api/calls`.
 
-   | Serial message | Meaning |
-   | --- | --- |
-   | `RING` | A call is coming in |
-   | `+CLIP: "<number>",...` | Caller's number |
-   | `CUSTOMER CALL ANSWERED.` | The IVR answered |
-   | `CONFERENCE VERIFIED` | The caller was connected to a department |
-   | `IVR READY FOR NEXT CUSTOMER` | The call is over |
+1. Open **Settings** on the website, enter the admin password, and save a device key. Copy the two lines it shows into `device-bridge/.env`. Only a hash of the key is stored, so it cannot be shown again.
+2. Close the Arduino Serial Monitor. Only one program can use the port.
+3. Run:
 
-   The firmware checks for active calls every 2 seconds and needs two empty checks, so the end time will be a few seconds late.
+```bash
+cd device-bridge
+npm install
+npm run dry-run   # shows the calls, sends nothing
+npm start         # sends the calls
+```
 
-2. **Send calls over Wi-Fi (firmware change required).** The ESP32-C3 has Wi-Fi, but the sketch would need new code for Wi-Fi, network time, reading the number from `+CLIP:` and sending an HTTP request. The API would also need a `POST` route protected by a device key, and `HOST` must be changed so that the ESP32 can reach it.
+Both ways use the same status rules:
 
-**Decide first what "Missed" means.** The IVR answers automatically, so almost every call would count as Answered. You may prefer to count a call as Missed when no department picks up.
+| Status | Meaning |
+| --- | --- |
+| Answered | The caller was connected to a department |
+| Missed | The call ended before that, for example during the greeting |
+| Failed | A department picked up, but joining the calls was not confirmed |
+
+Good to know:
+
+- Duration (for both ways) runs from the moment the IVR answers until the caller is gone, so it includes the greeting. It can be off by a few seconds, because the sketch checks calls every 2 seconds.
+- Without internet, calls wait in `device-bridge/data/pending` and are sent later.
+- Calls are missed while the program is not running or the computer is asleep.
+- Hidden numbers are saved as `Unknown`. A second caller who rings during a call is not saved.
+- The program depends on the texts the sketch prints. If you change them, update `src/callTracker.js`.
 
 ### What recordings need
 

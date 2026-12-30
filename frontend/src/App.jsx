@@ -5,11 +5,13 @@ import Sidebar from './components/common/Sidebar.jsx';
 import CallLogs from './pages/CallLogs.jsx';
 import CallRecordings from './pages/CallRecordings.jsx';
 import Dashboard from './pages/Dashboard.jsx';
+import Settings from './pages/Settings.jsx';
 
 const titles = {
   '/': 'Dashboard',
   '/call-logs': 'Call Logs',
   '/call-recordings': 'Call Recordings',
+  '/settings': 'Settings',
 };
 
 export default function App() {
@@ -30,6 +32,7 @@ export default function App() {
             <Route path="/" element={<Dashboard />} />
             <Route path="/call-logs" element={<CallLogs />} />
             <Route path="/call-recordings" element={<CallRecordings />} />
+            <Route path="/settings" element={<Settings />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>

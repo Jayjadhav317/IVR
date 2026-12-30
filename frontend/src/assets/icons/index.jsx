@@ -48,6 +48,14 @@ export const MicIcon = icon(
     <path d="M5 11a7 7 0 0 0 14 0M12 18v4" />
   </>,
 );
+export const SettingsIcon = icon(
+  <>
+    <path d="M4 6h8M18 6h2M4 12h2M12 12h8M4 18h8M18 18h2" />
+    <circle cx="15" cy="6" r="2.5" />
+    <circle cx="9" cy="12" r="2.5" />
+    <circle cx="15" cy="18" r="2.5" />
+  </>,
+);
 export const SearchIcon = icon(
   <>
     <circle cx="11" cy="11" r="7" />

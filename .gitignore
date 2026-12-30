@@ -8,3 +8,6 @@ dist/
 # Real call recordings must never be committed
 backend/uploads/recordings/*
 !backend/uploads/recordings/.gitkeep
+
+# Calls waiting to be sent contain phone numbers
+device-bridge/data/

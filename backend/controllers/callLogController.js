@@ -1,5 +1,6 @@
 import CallLog, { CALL_STATUSES } from '../models/CallLog.js';
 import Recording from '../models/Recording.js';
+import { saveCall } from '../services/callIngestService.js';
 import { ApiError } from '../utils/ApiError.js';
 import {
   paginationMeta,
@@ -8,6 +9,8 @@ import {
   parseNumberSearch,
   parsePagination,
 } from '../utils/queryParams.js';
+
+const MAX_SECONDS_AGO = 30 * 24 * 60 * 60;
 
 const SORT_FIELDS = {
   callDate: ['callDate', 'callTime'],
@@ -56,6 +59,21 @@ export async function listCalls(req, res) {
     CallLog.countDocuments(filter),
   ]);
   res.json({ data: calls, pagination: paginationMeta(pagination, total) });
+}
+
+/** Saves a finished call reported by the IVR device. */
+export async function createCall(req, res) {
+  const { id, callerNumber, startedSecondsAgo, status, duration } = req.body ?? {};
+  let { startedAt } = req.body ?? {};
+  // For devices without a clock.
+  if (startedSecondsAgo !== undefined) {
+    if (!Number.isFinite(startedSecondsAgo) || startedSecondsAgo < 0 || startedSecondsAgo > MAX_SECONDS_AGO) {
+      throw new ApiError(400, '"startedSecondsAgo" must be a number of seconds up to 30 days');
+    }
+    startedAt = Date.now() - startedSecondsAgo * 1000;
+  }
+  const { call, created } = await saveCall({ id, callerNumber, startedAt, status, duration });
+  res.status(created ? 201 : 200).json({ data: call });
 }
 
 export async function getCall(req, res) {

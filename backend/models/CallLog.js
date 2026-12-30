@@ -8,7 +8,8 @@ const callLogSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
-      match: [/^\+?\d{3,15}$/, 'callerNumber must contain 3 to 15 digits, with an optional leading +'],
+      // "Unknown" is for callers who hide their number.
+      match: [/^(\+?\d{3,15}|Unknown)$/, 'callerNumber must be 3 to 15 digits with an optional leading +, or "Unknown"'],
     },
     // Local wall-clock date and time of the call (see IVR_TIMEZONE). Stored as
     // strings so that filtering by day never shifts with the server's time zone.

@@ -1,10 +1,11 @@
 import { NavLink } from 'react-router-dom';
-import { DashboardIcon, MicIcon, PhoneIcon } from '../../assets/icons/index.jsx';
+import { DashboardIcon, MicIcon, PhoneIcon, SettingsIcon } from '../../assets/icons/index.jsx';
 
 const links = [
   { to: '/', label: 'Dashboard', Icon: DashboardIcon },
   { to: '/call-logs', label: 'Call Logs', Icon: PhoneIcon },
   { to: '/call-recordings', label: 'Call Recordings', Icon: MicIcon },
+  { to: '/settings', label: 'Settings', Icon: SettingsIcon },
 ];
 
 export default function Sidebar({ open, onClose }) {

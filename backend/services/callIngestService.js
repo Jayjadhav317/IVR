@@ -1,9 +1,7 @@
 /**
- * Entry point for the future hardware integration.
- *
- * No HTTP route calls this yet, because the current IVR firmware does not send
- * anything to a server. Whatever transport is chosen later (see "Hardware
- * integration" in the README) should save its data through these functions.
+ * Saves data that comes from the IVR hardware.
+ * saveCall is used by POST /api/calls. attachRecording has no route yet, because
+ * the hardware does not record calls (see "Hardware integration" in the README).
  */
 import { stat } from 'node:fs/promises';
 import CallLog from '../models/CallLog.js';
@@ -35,10 +33,26 @@ function toDate(value, name) {
   return date;
 }
 
-/** Saves one finished call. `startedAt` is a Date or ISO string, `duration` is in seconds. */
-export async function saveCall({ callerNumber, startedAt, status, duration = 0 }) {
+/**
+ * Saves one finished call. `startedAt` is a Date or ISO string, `duration` is in seconds.
+ * `id` is an optional id chosen by the sender: sending the same call again, for
+ * example after a lost reply, then returns the saved call instead of a duplicate.
+ */
+export async function saveCall({ id, callerNumber, startedAt, status, duration = 0 }) {
+  if (id !== undefined && !/^[0-9a-f]{24}$/.test(id)) {
+    throw new ApiError(400, '"id" must be 24 lowercase hexadecimal characters');
+  }
   const { callDate, callTime } = toLocalDateAndTime(toDate(startedAt, 'startedAt'));
-  return CallLog.create({ callerNumber, callDate, callTime, status, duration });
+  try {
+    const call = await CallLog.create({
+      ...(id && { _id: id }), callerNumber, callDate, callTime, status, duration,
+    });
+    return { call, created: true };
+  } catch (err) {
+    const existing = id && err.code === 11000 && (await CallLog.findById(id));
+    if (!existing) throw err;
+    return { call: existing, created: false };
+  }
 }
 
 /** Links an audio file that is already in the recordings folder to its call. */

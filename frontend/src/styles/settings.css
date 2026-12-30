@@ -1,0 +1,98 @@
+.settings-panel {
+  display: grid;
+  gap: 16px;
+  max-width: 640px;
+  margin-bottom: 24px;
+  padding: 22px;
+  justify-items: start;
+}
+
+.settings-panel .field {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.settings-panel .field input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #c3cbd8;
+  border-radius: 7px;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.settings-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.button--primary,
+.button--primary:hover:not(:disabled) {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: #fff;
+}
+
+.button--primary:hover:not(:disabled) {
+  background: #1d4fc4;
+}
+
+.button--primary:disabled {
+  background: var(--surface);
+}
+
+.form-error {
+  color: var(--red);
+}
+
+.settings-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px 24px;
+  margin: 0;
+}
+
+.settings-list dt {
+  color: var(--muted);
+}
+
+.settings-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-saved {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--green-soft);
+  justify-items: start;
+}
+
+.settings-saved pre {
+  width: 100%;
+  margin: 0;
+  padding: 12px;
+  border-radius: 6px;
+  background: #fff;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 560px) {
+  .settings-list {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .settings-list dd {
+    margin-bottom: 10px;
+  }
+}

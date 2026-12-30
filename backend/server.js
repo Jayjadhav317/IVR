@@ -9,6 +9,7 @@ import { requireDatabase } from './middleware/requireDatabase.js';
 import callLogRoutes from './routes/callLogRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import recordingRoutes from './routes/recordingRoutes.js';
+import settingsRoutes from './routes/settingsRoutes.js';
 
 const thisFile = fileURLToPath(import.meta.url);
 dotenv.config({ path: fileURLToPath(new URL('.env', import.meta.url)), quiet: true });
@@ -16,12 +17,18 @@ dotenv.config({ path: fileURLToPath(new URL('.env', import.meta.url)), quiet: tr
 export const app = express();
 
 app.disable('x-powered-by');
-app.use(cors({ origin: (process.env.CORS_ORIGIN || '').split(',').map((o) => o.trim()).filter(Boolean) }));
+// Browsers send origins without a trailing slash, so tolerate one in the setting.
+const allowedOrigins = (process.env.CORS_ORIGIN || '')
+  .split(',')
+  .map((origin) => origin.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+app.use(cors({ origin: allowedOrigins }));
 
 app.use('/api', requireDatabase);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/calls', callLogRoutes);
 app.use('/api/recordings', recordingRoutes);
+app.use('/api/settings', settingsRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

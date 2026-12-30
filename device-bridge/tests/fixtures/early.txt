@@ -1,0 +1,92 @@
+3000	
+3000	================================
+3000	ESP32 SIM800L CUSTOM VOICE IVR
+3000	================================
+3000	Audio PWM initialized.
+3000	
+3000	ESP32 >> AT
+3500	
+3500	ESP32 >> ATE0
+4000	
+4000	ESP32 >> AT+CLIP=1
+4500	
+4500	ESP32 >> AT+DDET=1
+5000	
+5000	ESP32 >> AT+CCWA=1,1
+5500	
+5500	ESP32 >> ATS0=0
+6500	
+6500	IVR SYSTEM READY
+6500	1 = SUPPORT
+6500	2 = SALES
+6500	3 = TEAM 
+6500	0 or 4-9 = FALLBACK 
+6500	
+6500	OK
+6500	
+6500	OK
+6500	
+6500	OK
+6500	
+6500	OK
+6500	
+6500	OK
+6500	
+6500	OK
+11522	
+11528	RING
+11528	
+11528	INCOMING CALL DETECTED
+11528	
+11528	Answering incoming call...
+11528	
+11528	ESP32 >> ATA
+11528	
+11528	Checking GSM call status...
+11528	
+11528	ESP32 >> AT+CLCC
+11530	
+11570	+CLIP: "+919999900001",145,"",0,"",0
+11570	
+11570	Caller ID received.
+12030	
+12034	OK
+12034	
+12034	========== CALL STATUS ==========
+12034	Total calls: 0
+12034	Active calls: 0
+12034	Held calls: 0
+12034	Multiparty calls: 0
+12034	=================================
+12036	
+12079	+CLCC: 1,1,0,0,0,"+919999900001",145,""
+12079	Customer call ID saved: 1
+12079	Call ID: 1
+12079	Direction: 1
+12079	Call state: 0
+12079	Multiparty: 0
+12081	
+12085	OK
+12087	
+12100	NO CARRIER
+12100	
+12100	NO CARRIER RECEIVED.
+12100	
+12100	Checking GSM call status...
+12100	
+12100	ESP32 >> AT+CLCC
+12122	
+12126	OK
+12126	
+12126	========== CALL STATUS ==========
+12126	Total calls: 0
+12126	Active calls: 0
+12126	Held calls: 0
+12126	Multiparty calls: 0
+12126	=================================
+12126	
+12126	NO CALLS REMAINING.
+12126	
+12126	================================
+12126	IVR READY FOR NEXT CUSTOMER
+12126	================================
