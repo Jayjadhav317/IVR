@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+.env.local
+*.log
+.DS_Store
+
+# Real call recordings must never be committed
+backend/uploads/recordings/*
+!backend/uploads/recordings/.gitkeep

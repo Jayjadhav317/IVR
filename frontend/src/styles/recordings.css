@@ -1,0 +1,69 @@
+.audio-player {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 270px;
+}
+
+.audio-player__toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--blue);
+  color: #fff;
+}
+
+.audio-player__toggle:hover {
+  background: #1d4fc4;
+}
+
+.audio-player input {
+  flex: 1;
+  min-width: 90px;
+  accent-color: var(--blue);
+}
+
+.audio-player__time {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.audio-player__error {
+  color: var(--red);
+  font-size: 14px;
+}
+
+.recording-dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 22px;
+  border: 0;
+  border-radius: 12px;
+  color: var(--text);
+  box-shadow: 0 20px 50px rgb(15 31 61 / 30%);
+}
+
+.recording-dialog::backdrop {
+  background: rgb(15 31 61 / 45%);
+}
+
+.recording-dialog__header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.recording-dialog__header p {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.recording-dialog .audio-player {
+  margin-bottom: 18px;
+}
