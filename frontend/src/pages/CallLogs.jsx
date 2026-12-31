@@ -8,6 +8,7 @@ import { useApi } from '../hooks/useApi.js';
 import { endpoints } from '../services/api.js';
 import '../styles/callLogs.css';
 import '../styles/recordings.css';
+import { REFRESH_MS } from '../utils/constants.js';
 import { formatCallDate, formatCallTime, formatDuration } from '../utils/format.js';
 
 const noFilters = { search: '', dateFrom: '', dateTo: '', status: '' };
@@ -27,7 +28,10 @@ export default function CallLogs() {
   const [sort, setSort] = useState({ sortBy: 'callDate', order: 'desc' });
   const [page, setPage] = useState(1);
   const [selectedCall, setSelectedCall] = useState(null);
-  const { data, error, loading, retry } = useApi(endpoints.calls({ ...filters, ...sort, page }));
+  const { data, error, loading, retry } = useApi(
+    endpoints.calls({ ...filters, ...sort, page }),
+    { refreshMs: REFRESH_MS },
+  );
 
   const updateFilter = useCallback((name, value) => {
     setFilters((prev) => ({ ...prev, [name]: value }));

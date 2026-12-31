@@ -11,11 +11,12 @@ import StatusBadge from '../components/common/StatusBadge.jsx';
 import { useApi } from '../hooks/useApi.js';
 import { endpoints } from '../services/api.js';
 import '../styles/dashboard.css';
+import { REFRESH_MS } from '../utils/constants.js';
 import { formatCallDate, formatCallTime, formatDuration } from '../utils/format.js';
 
 export default function Dashboard() {
-  const stats = useApi(endpoints.stats());
-  const recent = useApi(endpoints.recentCalls());
+  const stats = useApi(endpoints.stats(), { refreshMs: REFRESH_MS });
+  const recent = useApi(endpoints.recentCalls(), { refreshMs: REFRESH_MS });
   const calls = recent.data?.data;
 
   return (

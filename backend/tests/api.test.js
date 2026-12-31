@@ -1,18 +1,14 @@
 /**
- * API tests. They use a throwaway database and a temporary recordings folder,
- * never the ones configured in .env.
+ * API tests. They use a throwaway database, never the one configured in .env.
  * Override the database with TEST_MONGODB_URI (its name must end in "_test").
  */
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { after, before, test } from 'node:test';
+import ffmpegPath from 'ffmpeg-static';
 import mongoose from 'mongoose';
 
 const uri = process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27017/ivr_management_test';
-const dir = await mkdtemp(path.join(os.tmpdir(), 'ivr-test-'));
-process.env.RECORDINGS_DIR = dir;
 process.env.CORS_ORIGIN = 'https://site.example/, http://localhost:5174'; // trailing slash on purpose
 process.env.DEVICE_API_KEY = 'test-device-key';
 process.env.ADMIN_PASSWORD = ''; // set here so that .env cannot supply it
@@ -22,6 +18,7 @@ const { app } = await import('../server.js');
 const { attachRecording, saveCall } = await import('../services/callIngestService.js');
 const { default: CallLog } = await import('../models/CallLog.js');
 const { default: Recording } = await import('../models/Recording.js');
+const { default: RecordingChunk } = await import('../models/RecordingChunk.js');
 
 const audio = Buffer.from(Array.from({ length: 2000 }, (_, i) => i % 256));
 const missingId = '000000000000000000000000';
@@ -42,15 +39,14 @@ before(async () => {
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
   assert.match(mongoose.connection.name, /_test$/, 'Refusing to use a non-test database');
   await mongoose.connection.dropDatabase();
-  await Promise.all([CallLog.syncIndexes(), Recording.syncIndexes()]);
+  await Promise.all([CallLog.syncIndexes(), Recording.syncIndexes(), RecordingChunk.syncIndexes()]);
 
-  await writeFile(path.join(dir, 'call.wav'), audio);
   // 20:00 UTC is already the next day in India.
   ({ call: recordedCall } = await saveCall({
     callerNumber: '+910000000001', startedAt: '2026-01-10T20:00:00Z', status: 'Answered', duration: 90,
   }));
   recording = await attachRecording(recordedCall._id, {
-    fileName: 'caller one.wav', filePath: 'call.wav', mimeType: 'audio/wav', duration: 90,
+    fileName: 'caller one.wav', audio, mimeType: 'audio/wav', duration: 90,
     recordingDate: '2026-01-10T20:00:00Z',
   });
   for (let i = 2; i <= 12; i += 1) {
@@ -71,7 +67,6 @@ after(async () => {
   server?.close();
   if (mongoose.connection.name?.endsWith('_test')) await mongoose.connection.dropDatabase();
   await mongoose.disconnect();
-  await rm(dir, { recursive: true, force: true });
 });
 
 test('dashboard stats and recent calls', async () => {
@@ -133,7 +128,7 @@ test('missing resources return 404', async () => {
   }
 });
 
-test('recording details never expose the file path', async () => {
+test('recording details describe the recording without its audio', async () => {
   const bodies = [
     (await json('/recordings')).data[0],
     (await json(`/recordings/${recording._id}`)).data,
@@ -142,7 +137,7 @@ test('recording details never expose the file path', async () => {
   for (const body of bodies) {
     assert.equal(body._id, String(recording._id));
     assert.equal(body.callLogId, String(recordedCall._id));
-    assert.equal('filePath' in body, false);
+    assert.equal('audio' in body || 'data' in body, false);
   }
   assert.equal((await json('/recordings?search=0001')).pagination.total, 1);
   assert.equal((await json('/recordings?search=0002')).pagination.total, 0);
@@ -172,16 +167,14 @@ test('download sends an attachment with the original name', async () => {
   assert.deepEqual(Buffer.from(await res.arrayBuffer()), audio);
 });
 
-test('missing files and paths outside the recordings folder return 404', async () => {
-  for (const filePath of ['gone.wav', '../../../../etc/hosts', '/etc/hosts']) {
-    const bad = await Recording.create({
-      callLogId: new mongoose.Types.ObjectId(), callerNumber: '+910000000001', fileName: 'x.wav',
-      filePath, mimeType: 'audio/wav', duration: 1, recordingDate: new Date(),
-    });
-    await json(`/recordings/${bad._id}/stream`, 404);
-    await json(`/recordings/${bad._id}/download`, 404);
-    await bad.deleteOne();
-  }
+test('a recording whose audio is missing returns 404', async () => {
+  const bad = await Recording.create({
+    callLogId: new mongoose.Types.ObjectId(), callerNumber: '+910000000001', fileName: 'x.wav',
+    mimeType: 'audio/wav', duration: 1, recordingDate: new Date(),
+  });
+  await json(`/recordings/${bad._id}/stream`, 404);
+  await json(`/recordings/${bad._id}/download`, 404);
+  await bad.deleteOne();
 });
 
 test('ingest service rejects bad data', async () => {
@@ -191,8 +184,8 @@ test('ingest service rejects bad data', async () => {
   await assert.rejects(saveCall({ ...call, startedAt: undefined }), /startedAt/);
   await assert.rejects(saveCall({ ...call, duration: -1 }), /duration/);
 
-  const file = { fileName: 'a.wav', filePath: 'call.wav', mimeType: 'audio/wav', duration: 1, recordingDate: new Date() };
-  await assert.rejects(attachRecording(recordedCall._id, { ...file, filePath: '../a.wav' }), /recordings folder/);
+  const file = { fileName: 'a.wav', audio, mimeType: 'audio/wav', duration: 1, recordingDate: new Date() };
+  await assert.rejects(attachRecording(recordedCall._id, { ...file, mimeType: 'text/html' }), /audio type/);
   await assert.rejects(attachRecording(recordedCall._id, file), /duplicate key/);
 });
 
@@ -238,6 +231,56 @@ test('the device can save a call once, and only with its key', async () => {
   delete process.env.DEVICE_API_KEY;
   assert.equal((await post(call, '')).status, 503);
   process.env.DEVICE_API_KEY = 'test-device-key';
+});
+
+test('the device uploads a recording in parts, which becomes a playable MP3', async () => {
+  // Real AMR audio is made here: silence frames of the 4.75 kbit/s mode the SIM800L uses.
+  const frame = Buffer.from([0x04, ...Array(12).fill(0)]);
+  const amr = Buffer.concat([Buffer.from('#!AMR\n'), ...Array(500).fill(frame)]); // 10 seconds
+  const id = 'dddddddddddddddddddddddd';
+  await saveCall({ id, callerNumber: '+910000000077', startedAt: '2026-01-06T06:00:00Z', status: 'Answered', duration: 20 });
+
+  const send = (offset, end, { key = 'test-device-key', to = id, total = amr.length, data = amr, type = 'application/octet-stream', ago = 60 } = {}) =>
+    get(`/calls/${to}/recording?offset=${offset}&total=${total}&startedSecondsAgo=${ago}`, {
+      method: 'POST', headers: { 'Content-Type': type, 'X-Device-Key': key }, body: data.subarray(offset, end),
+    }).then((res) => res.status);
+
+  assert.equal(await send(0, 4096, { key: 'wrong' }), 401);
+  assert.equal(await send(0, 4096, { to: missingId }), 404);
+  assert.equal(await send(0, 4096, { type: 'text/plain' }), 400);
+  assert.equal(await send(0, 4096, { total: 100 }), 400);
+  assert.equal(await send(0, 4096, { total: 99999999 }), 400);
+  assert.equal(await send(0, 4096, { ago: 'x' }), 400);
+  assert.equal(await send('-1', 4096), 400);
+
+  // The last part without the first ones: the device must start again.
+  assert.equal(await send(4096, amr.length), 409);
+  assert.equal(await RecordingChunk.countDocuments(), 0);
+
+  assert.equal(await send(0, 4096), 204);
+  assert.equal(await send(0, 4096), 204); // sent again after a lost reply
+  await json(`/calls/${id}/recording`, 404); // not complete yet
+  assert.equal(await send(4096, amr.length), 204);
+  assert.equal(await send(4096, amr.length), 204);
+  assert.equal(await RecordingChunk.countDocuments(), 0);
+
+  const { data } = await json(`/calls/${id}/recording`);
+  assert.equal(data.duration, 10);
+  assert.equal(data.mimeType, 'audio/mpeg');
+  assert.equal(data.fileName, 'call-910000000077-2026-01-06-113000.mp3');
+  assert.ok(Math.abs(Date.now() - 60_000 - Date.parse(data.recordingDate)) < 5000);
+  assert.equal((await json(`/calls/${id}`)).data.recordingAvailable, true);
+
+  const mp3 = Buffer.from(await (await get(`/recordings/${data._id}/stream`)).arrayBuffer());
+  const check = spawnSync(ffmpegPath, ['-v', 'error', '-i', 'pipe:0', '-f', 's16le', '-ar', '8000', 'pipe:1'], { input: mp3 });
+  assert.equal(check.status, 0, String(check.stderr));
+  assert.ok(Math.abs(check.stdout.length / 16000 - 10) < 0.2);
+
+  // Damaged audio is refused for good, so that the device does not send it forever.
+  const other = 'eeeeeeeeeeeeeeeeeeeeeeee';
+  await saveCall({ id: other, callerNumber: '1234', startedAt: '2026-01-06T06:00:00Z', status: 'Answered' });
+  const junk = Buffer.alloc(100, 0xff);
+  assert.equal(await send(0, 100, { to: other, data: junk, total: 100 }), 400);
 });
 
 test('settings need the admin password, and a saved key replaces the old one', async () => {

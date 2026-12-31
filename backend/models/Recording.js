@@ -10,7 +10,6 @@ const recordingSchema = new mongoose.Schema(
     },
     callerNumber: { type: String, required: true, trim: true },
     fileName: { type: String, required: true, trim: true }, // name offered on download
-    filePath: { type: String, required: true, trim: true }, // relative to the recordings folder
     mimeType: {
       type: String,
       required: true,
@@ -26,13 +25,5 @@ const recordingSchema = new mongoose.Schema(
 );
 
 recordingSchema.index({ recordingDate: -1 });
-
-// The server's file layout is not the browser's business.
-recordingSchema.set('toJSON', {
-  transform(_doc, json) {
-    delete json.filePath;
-    return json;
-  },
-});
 
 export default mongoose.model('Recording', recordingSchema);

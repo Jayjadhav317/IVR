@@ -7,12 +7,16 @@ import DownloadButton from '../components/recordings/DownloadButton.jsx';
 import { useApi } from '../hooks/useApi.js';
 import { endpoints } from '../services/api.js';
 import '../styles/recordings.css';
+import { REFRESH_MS } from '../utils/constants.js';
 import { formatDate, formatDuration, formatTime } from '../utils/format.js';
 
 export default function CallRecordings() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const { data, error, loading, retry } = useApi(endpoints.recordings({ search, page }));
+  const { data, error, loading, retry } = useApi(
+    endpoints.recordings({ search, page }),
+    { refreshMs: REFRESH_MS },
+  );
 
   const handleSearch = useCallback((value) => {
     setSearch(value);
